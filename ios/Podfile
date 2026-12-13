@@ -42,4 +42,14 @@ post_install do |installer|
       config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '13.0'
     end
   end
+  # FLOWRU_IOS15_PROJECT_GUARD
+  installer.pods_project.build_configurations.each do |config|
+    config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+  end
+  installer.pods_project.targets.each do |pod_target|
+    pod_target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+    end
+  end
+  puts 'FLOWRU_IOS15_PROJECT_GUARD applied to Pods project and targets'
 end
