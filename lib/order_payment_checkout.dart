@@ -72,6 +72,83 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
   Map<String, dynamic>? _checkout;
   int _redeemPoints = 0;
   String _paymentMode = 'online';
+  Map<String, dynamic> _pilotOptions = {};
+  int? _tendered;
+  bool get _offlinePilot =>
+      _paymentMode == 'terminal' ||
+      (_checkout?['fulfillment'] == 'delivery' && _paymentMode == 'cash');
+  bool _pilotAllowed(String method) =>
+      widget.establishmentId == 2 && _pilotOptions['delivery_$method'] == true;
+  Future<void> _loadPilotOptions() async {
+    if (widget.establishmentId != 2) return;
+    try {
+      final r = await _get(
+          '/client/order-payments/settings?establishment_id=${widget.establishmentId}');
+      _pilotOptions = r['payment_options'] is Map
+          ? Map<String, dynamic>.from(r['payment_options'] as Map)
+          : {};
+    } catch (_) {
+      _pilotOptions = {};
+    }
+  }
+
+  Future<void> _selectPilot(String method) async {
+    _paymentMode = method;
+    _tendered = null;
+    _redeemPoints = 0;
+    await _refreshQuote();
+  }
+
+  Widget _pilotChoices(bool delivery, bool editable) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (delivery && _pilotAllowed('cash'))
+          FutureOption(
+              title: 'Наличными курьеру',
+              subtitle: 'При получении',
+              icon: Icons.payments_outlined,
+              selected: _paymentMode == 'cash',
+              onTap: editable ? () => _run(() => _selectPilot('cash')) : null),
+        if (!delivery &&
+            widget.establishmentId == 2 &&
+            _pilotOptions['pickup_terminal'] == true)
+          FutureOption(
+              title: 'Картой при самовывозе',
+              subtitle: 'Терминал в заведении',
+              icon: Icons.credit_card_rounded,
+              selected: _paymentMode == 'terminal',
+              onTap:
+                  editable ? () => _run(() => _selectPilot('terminal')) : null),
+        if (delivery && _pilotAllowed('terminal'))
+          FutureOption(
+              title: 'Картой курьеру',
+              subtitle: 'Терминал при получении',
+              icon: Icons.credit_card_rounded,
+              selected: _paymentMode == 'terminal',
+              onTap:
+                  editable ? () => _run(() => _selectPilot('terminal')) : null),
+        if (delivery && _paymentMode == 'cash' && _quote != null) ...[
+          const SizedBox(height: 8),
+          const Text('С какой купюры нужна сдача?'),
+          Wrap(spacing: 8, children: [
+            for (final bill in <int?>[null, 50000, 100000, 200000, 500000])
+              if (bill == null || bill >= (_quote!['total_kopeks'] as num))
+                ChoiceChip(
+                    label:
+                        Text(bill == null ? 'Без сдачи' : '${bill ~/ 100} ₽'),
+                    selected: _tendered == bill,
+                    onSelected: editable
+                        ? (_) => _run(() async {
+                              _tendered = bill;
+                              await _refreshQuote();
+                            })
+                        : null),
+          ]),
+          if (_tendered != null)
+            Text(
+                'Сдача: ${_money((_tendered! - (_quote!['total_kopeks'] as num)) / 100)} ₽'),
+        ],
+      ]);
+
   Map<String, dynamic>? _intent, _quote, _order;
   List<Map<String, dynamic>> _orders = [];
   String get _key => 'flowru_order_payment_v1:${widget.scope}';
@@ -147,6 +224,7 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
           ]));
 
   Future<void> _initial() async {
+    await _loadPilotOptions();
     final stored = await _storage.read(key: _key);
     if (stored != null && _checkout != null) {
       try {
@@ -166,13 +244,21 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
       if (detachPreviousCheckout(_order!)) {
         await _startNewCheckout();
       } else {
-        final fresh = await showDialog<bool>(context: context,
-          barrierDismissible: false,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Есть незавершённая оплата'),
-            content: const Text('Продолжите прежнюю оплату или закройте старый заказ, чтобы оформить корзину. Закрытие уберёт его с экрана: статус оплаты не изменится, заказ останется в истории.'),
-            actions: [TextButton(onPressed: () => Navigator.pop(ctx, false),child: const Text('К прежнему заказу')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true),child: const Text('Оформить корзину'))]));
+        final fresh = await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (ctx) => AlertDialog(
+                    title: const Text('Есть незавершённая оплата'),
+                    content: const Text(
+                        'Продолжите прежнюю оплату или закройте старый заказ, чтобы оформить корзину. Закрытие уберёт его с экрана: статус оплаты не изменится, заказ останется в истории.'),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('К прежнему заказу')),
+                      FilledButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Оформить корзину'))
+                    ]));
         if (!mounted) return;
         if (fresh == true) await _startNewCheckout();
       }
@@ -181,9 +267,11 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
       _receiptEmail.text = _intent!['receipt_email']?.toString() ?? '';
     if (_intent != null) {
       _paymentMode = _intent!['payment_mode']?.toString() ?? 'online';
+      _tendered = (_intent!['tendered_kopeks'] as num?)?.toInt();
       _redeemPoints = (_intent!['redeem_points'] as num? ?? 0).toInt();
     }
-    if (_checkout != null && _order == null && _quote == null) await _refreshQuote();
+    if (_checkout != null && _order == null && _quote == null)
+      await _refreshQuote();
     await _sync();
   }
 
@@ -196,7 +284,11 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
     _quote = null;
     _paymentOpened = false;
     _redeemPoints = 0;
-    _paymentMode = (_checkout!['fulfillment'] == 'delivery' || widget.onlineAvailable) ? 'online' : 'cash';
+    _tendered = null;
+    _paymentMode =
+        (_checkout!['fulfillment'] == 'delivery' || widget.onlineAvailable)
+            ? 'online'
+            : 'cash';
     await _refreshQuote();
   }
 
@@ -214,6 +306,9 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
       'lines': checkout['lines'],
       'redeem_points': _redeemPoints,
       'payment_mode': _paymentMode,
+      if (_offlinePilot) 'offline_delivery_pilot': true,
+      if (_offlinePilot && _paymentMode == 'cash' && _tendered != null)
+        'tendered_kopeks': _tendered,
       'pickup_minutes': checkout['pickup_minutes'] ?? 15,
       'pickup_at': checkout['pickup_at'],
     });
@@ -231,7 +326,11 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
   void _notifyCartSubmitted() {
     final intent = _intent;
     final order = _order;
-    if (!isConfirmedCartSubmission(submittedHere:_submittedHere,checkout:_checkout,intent:intent,order:order)) return;
+    if (!isConfirmedCartSubmission(
+        submittedHere: _submittedHere,
+        checkout: _checkout,
+        intent: intent,
+        order: order)) return;
     final requestId = intent!['request_id'].toString();
     if (_notifiedRequests.add(requestId)) widget.onOrderCreated?.call();
   }
@@ -265,12 +364,13 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
       if (_paymentMode == 'online' &&
           !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
               .hasMatch(_receiptEmail.text.trim())) {
-        final email = await showDialog<String>(context: context,
-          barrierDismissible: false,
-          builder: (_) => _ReceiptEmailDialog(initialEmail: _receiptEmail.text));
+        final email = await showDialog<String>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) =>
+                _ReceiptEmailDialog(initialEmail: _receiptEmail.text));
         if (!mounted || email == null) return;
         _receiptEmail.text = email;
-
       }
       if (_checkout == null || _quote == null)
         throw Exception('Сначала обновите расчёт');
@@ -281,6 +381,9 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
         'confirmed_total_kopeks': _quote!['total_kopeks'],
         'redeem_points': _redeemPoints,
         'payment_mode': _paymentMode,
+        if (_offlinePilot) 'offline_delivery_pilot': true,
+        if (_offlinePilot && _paymentMode == 'cash' && _tendered != null)
+          'tendered_kopeks': _tendered,
         if (_paymentMode == 'online')
           'receipt_email': _receiptEmail.text.trim(),
         'request_id': _uuid()
@@ -374,6 +477,89 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
               label: text,
               onTap: _busy || !enabled ? null : action,
               primary: primary));
+
+  Future<void> _v69Rate(String id) async {
+    if (_busy) return;
+    final path = '/client/order-payments/$id/rating';
+    Map<String, dynamic> result;
+    try {
+      result = await _get(path);
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Оценка пока недоступна.')));
+      return;
+    }
+    if (!mounted) return;
+    if (result['can_rate'] != true) {
+      final score = result['score'];
+      if (score is int)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Ваша оценка: $score из 5')));
+      return;
+    }
+    int selected = 0;
+    final score = await showDialog<int>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+            builder: (ctx, update) => AlertDialog(
+                  title: const Text('Как прошла доставка?'),
+                  content: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('Оцените работу курьера'),
+                    const SizedBox(height: 12),
+                    Wrap(alignment: WrapAlignment.center, children: [
+                      for (var i = 1; i <= 5; i++)
+                        IconButton(
+                            tooltip: '$i из 5',
+                            onPressed: () => update(() => selected = i),
+                            icon: Icon(
+                                i <= selected
+                                    ? Icons.star_rounded
+                                    : Icons.star_border_rounded,
+                                color: const Color(0xFFE9A923),
+                                size: 32))
+                    ]),
+                    const Text('После отправки оценку нельзя изменить.'),
+                  ]),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Позже')),
+                    FilledButton(
+                        onPressed: selected == 0
+                            ? null
+                            : () => Navigator.pop(ctx, selected),
+                        child: const Text('Отправить'))
+                  ],
+                )));
+    if (!mounted || score == null) return;
+    try {
+      final saved = await _post(path, {'score': score});
+      if (saved['score'] != score || saved['can_rate'] != false)
+        throw StateError('Rating not confirmed');
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Спасибо за оценку!')));
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content:
+                Text('Не удалось подтвердить оценку. Откройте её повторно.')));
+    }
+  }
+
+  Widget _v69RatingButton() {
+    final id = _order?['id']?.toString() ?? '';
+    if (widget.establishmentId != 2 ||
+        _order?['fulfillment'] != 'delivery' ||
+        _order?['preorder_status'] != 'completed' ||
+        !RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(id))
+      return const SizedBox.shrink();
+    return _V69RatingGate(
+        key: ValueKey(id),
+        load: () => _get('/client/order-payments/$id/rating'),
+        rate: () => _v69Rate(id));
+  }
 
   Widget _historyTile(Map<String, dynamic> order, int index) {
     final state = (order['state'] ?? '').toString();
@@ -486,7 +672,9 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
     if (result == null || !mounted) return;
     _checkout = Map<String, dynamic>.from(result);
     _redeemPoints = 0;
-    if (mode == 'delivery') _paymentMode = 'online';
+    _tendered = null;
+    _paymentMode =
+        mode == 'delivery' || widget.onlineAvailable ? 'online' : 'cash';
     await _run(_refreshQuote);
   }
 
@@ -807,72 +995,80 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
             ? 'Оплата возвращена'
             : canceled
                 ? 'Заказ отменён'
-                : cancelling && state != 'succeeded' && state != 'refund_pending'
+                : cancelling &&
+                        state != 'succeeded' &&
+                        state != 'refund_pending'
                     ? 'Отменяем заказ'
                     : cancelling || state == 'refund_pending'
-                    ? 'Оформляем возврат'
-                    : (paid || cashDue)
-                        ? (delivery && deliveryPhase == 'on_way'
-                            ? 'Курьер в пути'
-                            : preorderStatus == 'ready'
-                                ? (delivery ? 'Заказ готов' : 'Можно забирать')
-                                : preorderStatus == 'completed'
+                        ? 'Оформляем возврат'
+                        : (paid || cashDue)
+                            ? (delivery && deliveryPhase == 'on_way'
+                                ? 'Курьер в пути'
+                                : preorderStatus == 'ready'
                                     ? (delivery
-                                        ? 'Заказ доставлен'
-                                        : 'Заказ выдан')
-                                    : preorderStatus == 'in_work'
-                                        ? 'Готовим ваш заказ'
-                                        : 'Спасибо за заказ')
-                        : state == 'pending'
-                            ? (_paymentOpened
-                                ? 'Проверяем оплату'
-                                : 'Оплата заказа')
-                            : state == 'needs_review'
-                                ? 'Проверяем оплату'
-                                : state == 'waiting_for_capture'
-                                    ? 'Подтверждаем оплату'
-                                    : delivery
-                                        ? 'У вас доставка'
-                                        : 'У вас самовывоз';
+                                        ? 'Заказ готов'
+                                        : 'Можно забирать')
+                                    : preorderStatus == 'completed'
+                                        ? (delivery
+                                            ? 'Заказ доставлен'
+                                            : 'Заказ выдан')
+                                        : preorderStatus == 'in_work'
+                                            ? 'Готовим ваш заказ'
+                                            : 'Спасибо за заказ')
+                            : state == 'pending'
+                                ? (_paymentOpened
+                                    ? 'Проверяем оплату'
+                                    : 'Оплата заказа')
+                                : state == 'needs_review'
+                                    ? 'Проверяем оплату'
+                                    : state == 'waiting_for_capture'
+                                        ? 'Подтверждаем оплату'
+                                        : delivery
+                                            ? 'У вас доставка'
+                                            : 'У вас самовывоз';
     final subtitle = cashDue
-        ? 'Оплатите наличными при получении в заведении.'
+        ? (delivery
+            ? 'Оплатите заказ курьеру при получении.'
+            : 'Оплатите наличными при получении в заведении.')
         : refunded
             ? 'Возврат подтверждён. Срок зачисления зависит от вашего банка.'
             : canceled
                 ? 'Этот заказ отменён.'
-                : cancelling && state != 'succeeded' && state != 'refund_pending'
+                : cancelling &&
+                        state != 'succeeded' &&
+                        state != 'refund_pending'
                     ? 'Запрос на отмену отправлен. Статус обновится автоматически. Можно оформить новую корзину.'
                     : cancelling || state == 'refund_pending'
-                    ? 'Отмена принята. Статус возврата обновится здесь.'
-                    : (paid || cashDue)
-                        ? (delivery && deliveryPhase == 'on_way'
-                            ? (deliveryTime.isEmpty
-                                ? 'Курьер везёт заказ к вам.'
-                                : 'Ожидаем доставку $deliveryTime.')
-                            : preorderStatus == 'ready'
-                                ? (delivery
-                                    ? (deliveryTime.isEmpty
-                                        ? 'Заказ готов. Ожидаем курьера.'
-                                        : 'Заказ готов. Ожидаем доставку $deliveryTime.')
-                                    : 'Заказ готов и ждёт вас в заведении.')
-                                : preorderStatus == 'completed'
-                                    ? 'Спасибо за покупку!'
-                                    : readyTime.isNotEmpty
-                                        ? (delivery
-                                            ? (deliveryTime.isEmpty
-                                                ? 'Готовим заказ. Готовность $readyTime.'
-                                                : 'Готовим заказ. Доставка $deliveryTime.')
-                                            : 'Ожидаемая готовность — $readyTime.')
-                                        : 'Заказ оплачен. Заведение подтвердит время приготовления.')
-                        : state == 'needs_review'
-                            ? 'Не оплачивайте повторно. Заведению нужно проверить платёж.'
-                            : state == 'pending'
-                                ? (_paymentOpened
-                                    ? 'После оплаты вернитесь сюда. Статус обновится после подтверждения ЮKassa.'
-                                    : 'Сейчас откроется защищённая страница ЮKassa.')
-                                : delivery
-                                    ? 'Курьер привезёт заказ по вашему адресу.'
-                                    : 'Заказ нужно забрать в заведении.';
+                        ? 'Отмена принята. Статус возврата обновится здесь.'
+                        : (paid || cashDue)
+                            ? (delivery && deliveryPhase == 'on_way'
+                                ? (deliveryTime.isEmpty
+                                    ? 'Курьер везёт заказ к вам.'
+                                    : 'Ожидаем доставку $deliveryTime.')
+                                : preorderStatus == 'ready'
+                                    ? (delivery
+                                        ? (deliveryTime.isEmpty
+                                            ? 'Заказ готов. Ожидаем курьера.'
+                                            : 'Заказ готов. Ожидаем доставку $deliveryTime.')
+                                        : 'Заказ готов и ждёт вас в заведении.')
+                                    : preorderStatus == 'completed'
+                                        ? 'Спасибо за покупку!'
+                                        : readyTime.isNotEmpty
+                                            ? (delivery
+                                                ? (deliveryTime.isEmpty
+                                                    ? 'Готовим заказ. Готовность $readyTime.'
+                                                    : 'Готовим заказ. Доставка $deliveryTime.')
+                                                : 'Ожидаемая готовность — $readyTime.')
+                                            : 'Заказ оплачен. Заведение подтвердит время приготовления.')
+                            : state == 'needs_review'
+                                ? 'Не оплачивайте повторно. Заведению нужно проверить платёж.'
+                                : state == 'pending'
+                                    ? (_paymentOpened
+                                        ? 'После оплаты вернитесь сюда. Статус обновится после подтверждения ЮKassa.'
+                                        : 'Сейчас откроется защищённая страница ЮKassa.')
+                                    : delivery
+                                        ? 'Курьер привезёт заказ по вашему адресу.'
+                                        : 'Заказ нужно забрать в заведении.';
     final icon = refunded
         ? Icons.undo_rounded
         : canceled
@@ -1080,6 +1276,7 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
                                                         })
                                                     : null)),
                                     ]),
+                                    _pilotChoices(delivery, editable),
                                     const SizedBox(height: 12),
                                     if (_quote != null)
                                       FutureGlass(
@@ -1184,9 +1381,13 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
                                                     paid
                                                         ? 'Оплачено'
                                                         : cashDue
-                                                            ? 'Оплата в заведении'
-                                                            : cancelling ? 'Отмена заказа' : paymentStateLabel(
-                                                                state),
+                                                            ? (delivery
+                                                                ? 'Оплата курьеру'
+                                                                : 'Оплата в заведении')
+                                                            : cancelling
+                                                                ? 'Отмена заказа'
+                                                                : paymentStateLabel(
+                                                                    state),
                                                     style: const TextStyle(
                                                         color: futureInk,
                                                         fontWeight:
@@ -1200,7 +1401,8 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
                                                   height: 1.4)),
                                           if (paid || cashDue) ...[
                                             const SizedBox(height: 18),
-                                            _timeline(delivery, stage)
+                                            _timeline(delivery, stage),
+                                            _v69RatingButton()
                                           ],
                                           const SizedBox(height: 16),
                                           Text(
@@ -1428,14 +1630,18 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
                                       FutureAction(
                                           label: _quote == null
                                               ? 'Повторить расчёт'
-                                              : _paymentMode == 'cash'
-                                                  ? ((_quote?['total_kopeks']
-                                                                  as num? ??
-                                                              1) ==
-                                                          0
-                                                      ? 'Заказать за баллы'
-                                                      : 'Оплатить в заведении · ${_money(source?['amount'])} ₽')
-                                                  : 'Оплатить ${_money(source?['amount'])} ₽',
+                                              : _offlinePilot
+                                                  ? (delivery
+                                                      ? 'Заказать · оплата курьеру'
+                                                      : 'Заказать · оплата в заведении')
+                                                  : _paymentMode == 'cash'
+                                                      ? ((_quote?['total_kopeks']
+                                                                      as num? ??
+                                                                  1) ==
+                                                              0
+                                                          ? 'Заказать за баллы'
+                                                          : 'Оплатить в заведении · ${_money(source?['amount'])} ₽')
+                                                      : 'Оплатить ${_money(source?['amount'])} ₽',
                                           onTap: _busy
                                               ? null
                                               : _quote == null
@@ -1493,31 +1699,136 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
 }
 
 class _ReceiptEmailDialog extends StatefulWidget {
- final String initialEmail;
- const _ReceiptEmailDialog({required this.initialEmail});
- @override State<_ReceiptEmailDialog> createState() => _ReceiptEmailDialogState();
+  final String initialEmail;
+  const _ReceiptEmailDialog({required this.initialEmail});
+  @override
+  State<_ReceiptEmailDialog> createState() => _ReceiptEmailDialogState();
 }
+
 class _ReceiptEmailDialogState extends State<_ReceiptEmailDialog> {
- final _form=GlobalKey<FormState>();
- late final TextEditingController _email;
- @override void initState(){super.initState();_email=TextEditingController(text:widget.initialEmail);}
- @override void dispose(){_email.dispose();super.dispose();}
- void _confirm(){if(_form.currentState!.validate())Navigator.of(context).pop(_email.text.trim());}
- @override Widget build(BuildContext context) => AlertDialog(
-  scrollable:true,backgroundColor:const Color(0xFFF6FBFF),
-  shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(28)),
-  icon:const Icon(Icons.mark_email_read_rounded,color:Color(0xFF087F83),size:38),
-  title:const Text('Куда отправить чек?',style:TextStyle(color:_ink,fontWeight:FontWeight.w800)),
-  content:Form(key:_form,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-   const Text('Введите почту для получения электронного чека. После этого продолжим оплату.',style:TextStyle(color:_ink,height:1.45)),
-   const SizedBox(height:20),
-   TextFormField(controller:_email,autofocus:true,keyboardType:TextInputType.emailAddress,
-    textInputAction:TextInputAction.done,autofillHints:const [AutofillHints.email],autocorrect:false,
-    textCapitalization:TextCapitalization.none,onFieldSubmitted:(_)=>_confirm(),
-    validator:(value)=>RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch((value??'').trim())?null:'Введите корректную почту, например name@mail.ru',
-    decoration:InputDecoration(labelText:'Почта для чека',hintText:'name@mail.ru',errorMaxLines:3,
-     prefixIcon:const Icon(Icons.alternate_email_rounded),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16)))),
-  ])),
-  actions:[TextButton(onPressed:()=>Navigator.of(context).pop(),child:const Text('Вернуться')),
-   FilledButton(onPressed:_confirm,style:FilledButton.styleFrom(backgroundColor:const Color(0xFF087F83)),child:const Text('Продолжить оплату'))]);
+  final _form = GlobalKey<FormState>();
+  late final TextEditingController _email;
+  @override
+  void initState() {
+    super.initState();
+    _email = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    if (_form.currentState!.validate())
+      Navigator.of(context).pop(_email.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+          scrollable: true,
+          backgroundColor: const Color(0xFFF6FBFF),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          icon: const Icon(Icons.mark_email_read_rounded,
+              color: Color(0xFF087F83), size: 38),
+          title: const Text('Куда отправить чек?',
+              style: TextStyle(color: _ink, fontWeight: FontWeight.w800)),
+          content: Form(
+              key: _form,
+              child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                        'Введите почту для получения электронного чека. После этого продолжим оплату.',
+                        style: TextStyle(color: _ink, height: 1.45)),
+                    const SizedBox(height: 20),
+                    TextFormField(
+                        controller: _email,
+                        autofocus: true,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.email],
+                        autocorrect: false,
+                        textCapitalization: TextCapitalization.none,
+                        onFieldSubmitted: (_) => _confirm(),
+                        validator: (value) => RegExp(
+                                    r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                .hasMatch((value ?? '').trim())
+                            ? null
+                            : 'Введите корректную почту, например name@mail.ru',
+                        decoration: InputDecoration(
+                            labelText: 'Почта для чека',
+                            hintText: 'name@mail.ru',
+                            errorMaxLines: 3,
+                            prefixIcon:
+                                const Icon(Icons.alternate_email_rounded),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16)))),
+                  ])),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Вернуться')),
+            FilledButton(
+                onPressed: _confirm,
+                style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF087F83)),
+                child: const Text('Продолжить оплату'))
+          ]);
+}
+
+class _V69RatingGate extends StatefulWidget {
+  const _V69RatingGate({super.key, required this.load, required this.rate});
+  final Future<Map<String, dynamic>> Function() load;
+  final Future<void> Function() rate;
+  @override
+  State<_V69RatingGate> createState() => _V69RatingGateState();
+}
+
+class _V69RatingGateState extends State<_V69RatingGate> {
+  Map<String, dynamic>? result;
+  bool busy = false;
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  Future<void> refresh() async {
+    try {
+      final r = await widget.load();
+      if (mounted) setState(() => result = r);
+    } catch (_) {
+      if (mounted) setState(() => result = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final score = result?['score'];
+    if (score is int)
+      return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text('Ваша оценка доставки: $score из 5'));
+    if (result?['can_rate'] != true) return const SizedBox.shrink();
+    return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: OutlinedButton.icon(
+            icon: const Icon(Icons.star_outline_rounded),
+            label: const Text('Оценить доставку'),
+            onPressed: busy
+                ? null
+                : () async {
+                    setState(() => busy = true);
+                    try {
+                      await widget.rate();
+                      if (mounted) await refresh();
+                    } finally {
+                      if (mounted) setState(() => busy = false);
+                    }
+                  }));
+  }
 }
