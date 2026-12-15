@@ -293,7 +293,8 @@ class FlowruClientApp extends StatefulWidget {
   State<FlowruClientApp> createState() => _FlowruClientAppState();
 }
 
-class _FlowruClientAppState extends State<FlowruClientApp> with WidgetsBindingObserver {
+class _FlowruClientAppState extends State<FlowruClientApp>
+    with WidgetsBindingObserver {
   bool _checkingVersion = false;
   final Set<String> _shownVersions = {};
 
@@ -401,9 +402,13 @@ class _FlowruClientAppState extends State<FlowruClientApp> with WidgetsBindingOb
           !recent(lastAttempt, const Duration(minutes: 30))) {
         await prefs.setInt('$key.attempt', now);
         try {
-          final response = await http.get(Uri.https(
-            'mapi.flowru.ru', '/api/v1/app/version', {'platform': platform},
-          )).timeout(const Duration(seconds: 5));
+          final response = await http
+              .get(Uri.https(
+                'mapi.flowru.ru',
+                '/api/v1/app/version',
+                {'platform': platform},
+              ))
+              .timeout(const Duration(seconds: 5));
           if (response.statusCode == 200) {
             final decoded = jsonDecode(utf8.decode(response.bodyBytes));
             if (decoded is Map<String, dynamic> &&
@@ -430,7 +435,8 @@ class _FlowruClientAppState extends State<FlowruClientApp> with WidgetsBindingOb
           : 'https://mapi.flowru.ru/downloads/flowru-client.apk';
 
       final configuredUrl = (data['download_url'] ?? '').toString().trim();
-      final downloadUrl = configuredUrl.isEmpty ? fallbackDownloadUrl : configuredUrl;
+      final downloadUrl =
+          configuredUrl.isEmpty ? fallbackDownloadUrl : configuredUrl;
 
       final forceUpdate = data['force_update'] == true &&
           recent(prefs.getInt('$key.success') ?? 0, const Duration(hours: 24));
@@ -445,7 +451,8 @@ class _FlowruClientAppState extends State<FlowruClientApp> with WidgetsBindingOb
       }
 
       final navContext = appInboxNavigatorKey.currentContext;
-      if (navContext == null || !navContext.mounted ||
+      if (navContext == null ||
+          !navContext.mounted ||
           WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
           !_shownVersions.add(latest)) return;
       await showDialog<void>(
@@ -518,7 +525,8 @@ class _FlowruClientAppState extends State<FlowruClientApp> with WidgetsBindingOb
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: appInboxNavigatorKey,
-      builder: (context, child) => AppInboxOverlay(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) =>
+          AppInboxOverlay(child: child ?? const SizedBox.shrink()),
       title: 'Flowru',
       debugShowCheckedModeBanner: false,
       locale: const Locale('ru'),
@@ -922,8 +930,12 @@ class FlowApi {
       _request(path: '/client/establishments/discover', token: token)
           .timeout(const Duration(seconds: 18));
 
-  Future<Map<String, dynamic>> joinDiscoveredEstablishment(String token, int id) =>
-      _request(path: '/client/establishments/discover/$id/join', method: 'POST', token: token)
+  Future<Map<String, dynamic>> joinDiscoveredEstablishment(
+          String token, int id) =>
+      _request(
+              path: '/client/establishments/discover/$id/join',
+              method: 'POST',
+              token: token)
           .timeout(const Duration(seconds: 18));
 
   Future<Map<String, dynamic>> linkedEstablishments(String token) =>
@@ -4316,7 +4328,10 @@ class _ClientShellState extends State<ClientShell> with WidgetsBindingObserver {
           icon: Icons.celebration_rounded,
           color: kLoginViolet,
           imageUrl: extractImageUrl(activeDraw),
-          rawData: {...activeDraw, 'establishment_name': nonEmpty(establishment['name']) ?? 'Заведение'},
+          rawData: {
+            ...activeDraw,
+            'establishment_name': nonEmpty(establishment['name']) ?? 'Заведение'
+          },
           isRaffle: true,
         ),
       );
@@ -4431,7 +4446,10 @@ class _ClientShellState extends State<ClientShell> with WidgetsBindingObserver {
     final response = await api.discoverEstablishments(token);
     final items = response['items'];
     return items is List
-        ? items.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        ? items
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
         : [];
   }
 
@@ -4440,11 +4458,14 @@ class _ClientShellState extends State<ClientShell> with WidgetsBindingObserver {
     if (!mounted || token == null || token.isEmpty) return;
     final id = await Navigator.of(context).push<int>(MaterialPageRoute(
       builder: (_) => FlowruVenueDirectory(
-        linkedIds: establishments.map((e) => intOrNull(e['establishment_id']) ?? 0).toSet(),
+        linkedIds: establishments
+            .map((e) => intOrNull(e['establishment_id']) ?? 0)
+            .toSet(),
         fetch: _fetchVenueDirectory,
         join: (id) async {
           final current = await getFreshAccessToken();
-          if (current == null || current.isEmpty) throw StateError('Session expired');
+          if (current == null || current.isEmpty)
+            throw StateError('Session expired');
           await api.joinDiscoveredEstablishment(current, id);
         },
       ),
@@ -4464,7 +4485,8 @@ class _ClientShellState extends State<ClientShell> with WidgetsBindingObserver {
       }
     }
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('Заведение добавлено. Обновите главную, чтобы открыть карточку.')));
+        content: Text(
+            'Заведение добавлено. Обновите главную, чтобы открыть карточку.')));
   }
 
   Future<void> _openPickupPlaces() async {
@@ -4785,7 +4807,9 @@ class _ClientShellState extends State<ClientShell> with WidgetsBindingObserver {
   }
 
   Future<void> showCertificates() async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AppBenefitsScreen(onCertificates: showGiftCertificates)));
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) =>
+            AppBenefitsScreen(onCertificates: showGiftCertificates)));
   }
 
   Future<void> showGiftCertificates() async {
@@ -12861,22 +12885,26 @@ class BenefitOrbitPanel extends StatelessWidget {
               ];
 
               final raffleCard = draw.isNotEmpty
-                  ? AppRaffleCard(draw: draw, imageUrl: drawImage, onTap: () => openRaffle(context))
+                  ? AppRaffleCard(
+                      draw: draw,
+                      imageUrl: drawImage,
+                      onTap: () => openRaffle(context))
                   : AspectRatio(
-                aspectRatio: 1,
-                child: BenefitActionCard(
-                  title: draw.isNotEmpty ? raffleTitle : 'Розыгрыши',
-                  titleBadge: raffleCount == 0 ? 'Нет' : '$raffleCount',
-                  subtitle: raffleSubtitle,
-                  accent: FlowColors.violet,
-                  icon: Icons.celebration_rounded,
-                  imageUrl: drawImage,
-                  previewTitle:
-                      draw.isNotEmpty ? raffleTitle : 'Конкурсы и розыгрыши',
-                  onTap: () => openRaffle(context),
-                  darkMode: true,
-                ),
-              );
+                      aspectRatio: 1,
+                      child: BenefitActionCard(
+                        title: draw.isNotEmpty ? raffleTitle : 'Розыгрыши',
+                        titleBadge: raffleCount == 0 ? 'Нет' : '$raffleCount',
+                        subtitle: raffleSubtitle,
+                        accent: FlowColors.violet,
+                        icon: Icons.celebration_rounded,
+                        imageUrl: drawImage,
+                        previewTitle: draw.isNotEmpty
+                            ? raffleTitle
+                            : 'Конкурсы и розыгрыши',
+                        onTap: () => openRaffle(context),
+                        darkMode: true,
+                      ),
+                    );
 
               if (wide) {
                 return Column(
@@ -13003,7 +13031,12 @@ class _PromoShowcaseCardState extends State<PromoShowcaseCard>
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
-    if (item.isRaffle && (item.rawData ?? {}).isNotEmpty) return AppRaffleCard(draw: item.rawData!, imageUrl: item.imageUrl, onTap: widget.onTap, compact: true);
+    if (item.isRaffle && (item.rawData ?? {}).isNotEmpty)
+      return AppRaffleCard(
+          draw: item.rawData!,
+          imageUrl: item.imageUrl,
+          onTap: widget.onTap,
+          compact: true);
     final imageUrl = (item.imageUrl ?? '').trim();
     final hasImage = imageUrl.isNotEmpty;
     final title = item.title.trim();
@@ -14057,7 +14090,9 @@ class BenefitFeaturedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (item.isRaffle && (item.rawData ?? {}).isNotEmpty) return AppRaffleCard(draw: item.rawData!, imageUrl: item.imageUrl, onTap: onTap);
+    if (item.isRaffle && (item.rawData ?? {}).isNotEmpty)
+      return AppRaffleCard(
+          draw: item.rawData!, imageUrl: item.imageUrl, onTap: onTap);
     final tagLower = item.tag.toLowerCase();
     final label = item.isRaffle
         ? 'Розыгрыш'
@@ -14655,7 +14690,10 @@ class RaffleCommandCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => AppRaffleCard(draw: draw, imageUrl: extractImageUrl(draw), onTap: () => openDetails(context));
+  Widget build(BuildContext context) => AppRaffleCard(
+      draw: draw,
+      imageUrl: extractImageUrl(draw),
+      onTap: () => openDetails(context));
 }
 
 class StatsConstellation extends StatelessWidget {
@@ -16683,9 +16721,20 @@ class ErrorState extends StatelessWidget {
 }
 
 class RaffleDetailsSheet extends StatelessWidget {
- final Map<String,dynamic> draw;final bool joining;final VoidCallback? onJoin;
- const RaffleDetailsSheet({super.key,required this.draw,required this.joining,required this.onJoin});
- @override Widget build(BuildContext context)=>AppRaffleDetails(draw:draw,joining:joining,onJoin:onJoin,imageUrl:extractImageUrl(draw));
+  final Map<String, dynamic> draw;
+  final bool joining;
+  final VoidCallback? onJoin;
+  const RaffleDetailsSheet(
+      {super.key,
+      required this.draw,
+      required this.joining,
+      required this.onJoin});
+  @override
+  Widget build(BuildContext context) => AppRaffleDetails(
+      draw: draw,
+      joining: joining,
+      onJoin: onJoin,
+      imageUrl: extractImageUrl(draw));
 }
 
 class DarkChip extends StatelessWidget {
@@ -17927,15 +17976,17 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
         builder: (_) => OrderPaymentScreen(
               establishmentId: widget.establishmentId,
               scope: _paymentScope,
-              onOrderCreated: checkout ? () {
-                if (!mounted) return;
-                setState(() {
-                  _catalogCart.clear();
-                  _orderController.clear();
-                  _commentController.clear();
-                  _scheduledPickupAt = null;
-                });
-              } : null,
+              onOrderCreated: checkout
+                  ? () {
+                      if (!mounted) return;
+                      setState(() {
+                        _catalogCart.clear();
+                        _orderController.clear();
+                        _commentController.clear();
+                        _scheduledPickupAt = null;
+                      });
+                    }
+                  : null,
               request: (path, method, body) => widget.api
                   .orderPaymentRequest(path, method, body, widget.token),
               checkout: checkout ? _checkoutBody(lines) : null,
@@ -21266,7 +21317,7 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
                                     ),
                                     const Spacer(),
                                     Text(
-                                      '$_catalogCartCount поз.',
+                                      '${flowruPositionCount(_catalogCartCount)}',
                                       style: TextStyle(
                                         color: activeColor,
                                         fontSize: 9,
@@ -21637,7 +21688,8 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
       }
     }
 
-    String? expandedGroupId = product.groups.length == 1 ? product.groups.first.id : null;
+    String? expandedGroupId =
+        product.groups.length == 1 ? product.groups.first.id : null;
     var lastRenderedTotal = product.basePrice;
     var totalRollDirection = 1;
 
@@ -22046,40 +22098,58 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
                 child: Column(children: [
                   for (final group in product.groups)
                     FlowruModifierChoices(
-                      title: group.id == 'variant' ? 'Размер / вариант' : group.title,
+                      title: group.id == 'variant'
+                          ? 'Размер / вариант'
+                          : group.title,
                       summary: groupSummary(group),
                       rule: group.allowsMultiple
-                          ? (group.maxSelected == null ? 'Можно выбрать несколько вариантов' : 'Можно выбрать до ${group.maxSelected} вариантов')
+                          ? (group.maxSelected == null
+                              ? 'Можно выбрать несколько вариантов'
+                              : 'Можно выбрать до ${group.maxSelected} вариантов')
                           : 'Выберите один вариант',
                       requiredChoice: group.isRequired || group.minSelected > 0,
                       expanded: expandedGroupId == group.id,
                       onExpand: () {
                         HapticFeedback.selectionClick();
-                        setDialogState(() => expandedGroupId = expandedGroupId == group.id ? null : group.id);
+                        setDialogState(() => expandedGroupId =
+                            expandedGroupId == group.id ? null : group.id);
                       },
-                      options: [for (final option in group.options)
-                        FlowruModifierOption(
-                          title: option.title,
-                          price: option.priceDelta > 0 ? '+${option.priceDelta} ₽' : option.priceDelta < 0 ? '${option.priceDelta} ₽' : 'Без доплаты',
-                          selected: isSelected(group, option),
-                          multiple: group.allowsMultiple,
-                          enabled: !group.allowsMultiple || isSelected(group, option) || group.maxSelected == null ||
-                              (selected[group.id]?.length ?? 0) < group.maxSelected!,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setDialogState(() => toggleOption(group, option));
-                          },
-                        ),
+                      options: [
+                        for (final option in group.options)
+                          FlowruModifierOption(
+                            title: option.title,
+                            price: option.priceDelta > 0
+                                ? '+${option.priceDelta} ₽'
+                                : option.priceDelta < 0
+                                    ? '${option.priceDelta} ₽'
+                                    : 'Без доплаты',
+                            selected: isSelected(group, option),
+                            multiple: group.allowsMultiple,
+                            enabled: !group.allowsMultiple ||
+                                isSelected(group, option) ||
+                                group.maxSelected == null ||
+                                (selected[group.id]?.length ?? 0) <
+                                    group.maxSelected!,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setDialogState(() => toggleOption(group, option));
+                            },
+                          ),
                       ],
                     ),
                 ]),
               );
             }
 
-            final groupedHeight = math.min(
-              (MediaQuery.of(dialogContext).size.height - MediaQuery.of(dialogContext).padding.vertical - 44).clamp(180.0, 760.0),
-              760.0,
-            ).toDouble();
+            final groupedHeight = math
+                .min(
+                  (MediaQuery.of(dialogContext).size.height -
+                          MediaQuery.of(dialogContext).padding.vertical -
+                          44)
+                      .clamp(180.0, 760.0),
+                  760.0,
+                )
+                .toDouble();
             return SafeArea(
               child: Center(
                 child: Padding(
@@ -22113,7 +22183,8 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
                           child: SizedBox(
                             height: groupedHeight,
                             child: Column(children: [
-                              Expanded(child: SingleChildScrollView(
+                              Expanded(
+                                  child: SingleChildScrollView(
                                 child: Column(children: [
                                   heroImage(height: 246),
                                   modifierDeck(),
@@ -22166,7 +22237,6 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
         );
       },
     );
-
   }
 
   Widget _background() => FutureScene(
@@ -24026,7 +24096,7 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
                             height: 138,
                             imageAsset: 'assets/flowru_future/cart.png',
                             subtitle:
-                                '$_catalogCartCount поз. · $_catalogCartTotal ₽')),
+                                '${flowruPositionCount(_catalogCartCount)} · $_catalogCartTotal ₽')),
                     Divider(
                       height: 1,
                       color: _v6Ink.withOpacity(0.05),
@@ -24453,7 +24523,7 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
                 ),
               ),
               Text(
-                '${products.length} поз.',
+                '${flowruPositionCount(products.length)}',
                 style: const TextStyle(
                   color: _v6TerraDeep,
                   fontSize: 10,
@@ -25099,15 +25169,60 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
   }
 
   Widget _catalogProductRow(_PreorderProduct product) {
- final card=_catalogProductCard(product);
- if(product.isAvailable)return card;
- return Semantics(enabled:false,label:'${product.title}. Закончилось',child:ClipRRect(borderRadius:BorderRadius.circular(24),child:Stack(fit:StackFit.expand,children:[
-  IgnorePointer(child:ColorFiltered(colorFilter:const ColorFilter.matrix(<double>[0.2126,0.7152,0.0722,0,0,0.2126,0.7152,0.0722,0,0,0.2126,0.7152,0.0722,0,0,0,0,0,1,0]),child:Opacity(opacity:0.62,child:card))),
-  Positioned(top:20,left:-22,right:-22,child:Transform.rotate(angle:-0.18,child:Container(
-   padding:const EdgeInsets.symmetric(horizontal:25,vertical:7),color:const Color(0xFF65737B),
-   child:const FittedBox(fit:BoxFit.scaleDown,child:Text('ЗАКОНЧИЛОСЬ',maxLines:1,style:TextStyle(color:Colors.white,fontSize:11,letterSpacing:1.1,fontWeight:FontWeight.w800))))))
- ])));
- }
+    final card = _catalogProductCard(product);
+    if (product.isAvailable) return card;
+    return Semantics(
+        enabled: false,
+        label: '${product.title}. Закончилось',
+        child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(fit: StackFit.expand, children: [
+              IgnorePointer(
+                  child: ColorFiltered(
+                      colorFilter: const ColorFilter.matrix(<double>[
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        0
+                      ]),
+                      child: Opacity(opacity: 0.62, child: card))),
+              Positioned(
+                  top: 20,
+                  left: -22,
+                  right: -22,
+                  child: Transform.rotate(
+                      angle: -0.18,
+                      child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 25, vertical: 7),
+                          color: const Color(0xFF65737B),
+                          child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('ЗАКОНЧИЛОСЬ',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      letterSpacing: 1.1,
+                                      fontWeight: FontWeight.w800))))))
+            ])));
+  }
 
   Widget _catalogProductCard(_PreorderProduct product) {
     final added = _catalogAddedFeedback.contains(product.id);
@@ -26796,8 +26911,11 @@ class _PreorderCartLine {
 }
 
 class FlowruVenueDirectory extends StatefulWidget {
-  const FlowruVenueDirectory({super.key, required this.fetch, required this.join,
-    required this.linkedIds});
+  const FlowruVenueDirectory(
+      {super.key,
+      required this.fetch,
+      required this.join,
+      required this.linkedIds});
   final Future<List<Map<String, dynamic>>> Function() fetch;
   final Future<void> Function(int id) join;
   final Set<int> linkedIds;
@@ -26824,7 +26942,8 @@ class _FlowruVenueDirectoryState extends State<FlowruVenueDirectory> {
   Future<void> _loadCity() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (mounted && !citySelected) setState(() => city = prefs.getString(cityKey));
+      if (mounted && !citySelected)
+        setState(() => city = prefs.getString(cityKey));
     } catch (_) {
       // The directory still works without local preferences.
     }
@@ -26843,7 +26962,8 @@ class _FlowruVenueDirectoryState extends State<FlowruVenueDirectory> {
     }
   }
 
-  Future<void> _openCityPicker(Map<String, String> cities, String? active) async {
+  Future<void> _openCityPicker(
+      Map<String, String> cities, String? active) async {
     FocusManager.instance.primaryFocus?.unfocus();
     final choice = await showDialog<String>(
       context: context,
@@ -26865,10 +26985,13 @@ class _FlowruVenueDirectoryState extends State<FlowruVenueDirectory> {
       if (!widget.linkedIds.contains(id)) await widget.join(id);
       if (mounted) Navigator.of(context).pop(id);
     } on ApiError catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Не удалось присоединиться. Попробуйте ещё раз.')));
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Не удалось присоединиться. Попробуйте ещё раз.')));
     } finally {
       if (mounted) setState(() => joining = null);
     }
@@ -26879,73 +27002,111 @@ class _FlowruVenueDirectoryState extends State<FlowruVenueDirectory> {
     return Scaffold(
       backgroundColor: FlowColors.bg,
       appBar: AppBar(
-        backgroundColor: FlowColors.bg, foregroundColor: FlowColors.ink,
-        title: const Text('Каталог Flowru', style: TextStyle(fontWeight: FontWeight.w900)),
+        backgroundColor: FlowColors.bg,
+        foregroundColor: FlowColors.ink,
+        title: const Text('Каталог Flowru',
+            style: TextStyle(fontWeight: FontWeight.w900)),
       ),
-      body: SafeArea(child: FutureBuilder<List<Map<String, dynamic>>>(
+      body: SafeArea(
+          child: FutureBuilder<List<Map<String, dynamic>>>(
         future: results,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return Center(child: TextButton.icon(
-              onPressed: () => setState(() => results = widget.fetch()),
-              icon: const Icon(Icons.refresh), label: const Text('Не удалось загрузить. Повторить')));
+            return Center(
+                child: TextButton.icon(
+                    onPressed: () => setState(() => results = widget.fetch()),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Не удалось загрузить. Повторить')));
           }
           final all = snapshot.data ?? <Map<String, dynamic>>[];
           final cities = <String, String>{};
           for (final item in all) {
             final label = (item['city'] ?? '').toString().trim();
-            if (label.isNotEmpty) cities.putIfAbsent(label.toLowerCase(), () => label);
+            if (label.isNotEmpty)
+              cities.putIfAbsent(label.toLowerCase(), () => label);
           }
           final activeCity = cities.containsKey(city) ? city : null;
           final q = search.text.trim().toLowerCase();
-          final visible = all.where((e) =>
-            (!onlyNew || e['is_new'] == true) &&
-            (activeCity == null || e['city'].toString().trim().toLowerCase() == activeCity) &&
-            "${e['name']} ${e['address']} ${e['city']}".toLowerCase().contains(q)
-          ).toList();
-          return Center(child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            children: [
-              _VenueActionRow(icon: Icons.location_on_outlined,
-                title: activeCity == null ? 'Все города' : cities[activeCity]!,
-                trailing: Icons.keyboard_arrow_down_rounded,
-                onTap: () => _openCityPicker(cities, activeCity)),
-              const SizedBox(height: 10),
-              TextField(controller: search, onChanged: (_) => setState(() {}),
-                decoration: _venueSearchDecoration('Название или адрес',
-                  clear: q.isEmpty ? null : () => setState(search.clear))),
-              const SizedBox(height: 10),
-              Wrap(spacing: 8, runSpacing: 4, children: [
-                ChoiceChip(label: const Text('Все заведения'), selected: !onlyNew,
-                  showCheckmark: false, selectedColor: const Color(0xFFDAF5F4),
-                  onSelected: (_) => setState(() => onlyNew = false)),
-                ChoiceChip(label: const Text('Новые'), selected: onlyNew,
-                  showCheckmark: false, selectedColor: const Color(0xFFEAE3FF),
-                  onSelected: (_) => setState(() => onlyNew = true)),
-              ]),
-              const SizedBox(height: 14),
-              if (visible.isEmpty)
-                Padding(padding: const EdgeInsets.all(18), child: Text(
-                  all.isEmpty ? 'В каталоге пока нет заведений. Добавить заведение можно по его ссылке.'
-                      : onlyNew && q.isEmpty ? 'В этом списке пока нет новых мест.'
-                      : 'Ничего не найдено. Попробуйте другой город или запрос.',
-                  textAlign: TextAlign.center, style: const TextStyle(color: FlowColors.soft))),
-              for (final item in visible)
-                _VenueCard(
-                  item: item,
-                  label: joining == intOrNull(item['id']) ? 'Подключаем…'
-                      : widget.linkedIds.contains(intOrNull(item['id'])) ? 'Открыть' : 'Присоединиться',
-                  onTap: joining != null || (intOrNull(item['id']) ?? 0) <= 0
-                      ? null : () => select(intOrNull(item['id'])!),
-                ),
-            ],
-          )));
+          final visible = all
+              .where((e) =>
+                  (!onlyNew || e['is_new'] == true) &&
+                  (activeCity == null ||
+                      e['city'].toString().trim().toLowerCase() ==
+                          activeCity) &&
+                  "${e['name']} ${e['address']} ${e['city']}"
+                      .toLowerCase()
+                      .contains(q))
+              .toList();
+          return Center(
+              child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    children: [
+                      _VenueActionRow(
+                          icon: Icons.location_on_outlined,
+                          title: activeCity == null
+                              ? 'Все города'
+                              : cities[activeCity]!,
+                          trailing: Icons.keyboard_arrow_down_rounded,
+                          onTap: () => _openCityPicker(cities, activeCity)),
+                      const SizedBox(height: 10),
+                      TextField(
+                          controller: search,
+                          onChanged: (_) => setState(() {}),
+                          decoration: _venueSearchDecoration(
+                              'Название или адрес',
+                              clear: q.isEmpty
+                                  ? null
+                                  : () => setState(search.clear))),
+                      const SizedBox(height: 10),
+                      Wrap(spacing: 8, runSpacing: 4, children: [
+                        ChoiceChip(
+                            label: const Text('Все заведения'),
+                            selected: !onlyNew,
+                            showCheckmark: false,
+                            selectedColor: const Color(0xFFDAF5F4),
+                            onSelected: (_) => setState(() => onlyNew = false)),
+                        ChoiceChip(
+                            label: const Text('Новые'),
+                            selected: onlyNew,
+                            showCheckmark: false,
+                            selectedColor: const Color(0xFFEAE3FF),
+                            onSelected: (_) => setState(() => onlyNew = true)),
+                      ]),
+                      const SizedBox(height: 14),
+                      if (visible.isEmpty)
+                        Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: Text(
+                                all.isEmpty
+                                    ? 'В каталоге пока нет заведений. Добавить заведение можно по его ссылке.'
+                                    : onlyNew && q.isEmpty
+                                        ? 'В этом списке пока нет новых мест.'
+                                        : 'Ничего не найдено. Попробуйте другой город или запрос.',
+                                textAlign: TextAlign.center,
+                                style:
+                                    const TextStyle(color: FlowColors.soft))),
+                      for (final item in visible)
+                        _VenueCard(
+                          item: item,
+                          label: joining == intOrNull(item['id'])
+                              ? 'Подключаем…'
+                              : widget.linkedIds.contains(intOrNull(item['id']))
+                                  ? 'Открыть'
+                                  : 'Присоединиться',
+                          onTap: joining != null ||
+                                  (intOrNull(item['id']) ?? 0) <= 0
+                              ? null
+                              : () => select(intOrNull(item['id'])!),
+                        ),
+                    ],
+                  )));
         },
       )),
     );
@@ -26971,53 +27132,81 @@ class _VenueCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         color: const Color(0xBFFFFFFF),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26),
-          side: const BorderSide(color: Colors.white, width: 1.15)),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(26),
+            side: const BorderSide(color: Colors.white, width: 1.15)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               // Fill the left contour, keeping the full square artwork visible.
-              SizedBox(width: 92,
+              SizedBox(
+                width: 92,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 92),
                   child: DecoratedBox(
-                    decoration: const BoxDecoration(gradient: LinearGradient(
-                      begin: Alignment.topLeft, end: Alignment.bottomRight,
-                      colors: [Color(0xFF3BA7C9), Color(0xFF0B5278), FlowColors.ink],
+                    decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF3BA7C9),
+                        Color(0xFF0B5278),
+                        FlowColors.ink
+                      ],
                     )),
                     child: panelImage,
                   ),
                 ),
               ),
-              Expanded(child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text((item['name'] ?? '').toString(), style: const TextStyle(
-                  fontSize: 17, fontWeight: FontWeight.w900, color: FlowColors.ink)),
-                const SizedBox(height: 3),
-                Text([item['city'], item['address']]
-                  .where((v) => v != null && v.toString().trim().isNotEmpty).join(' · '),
-                  style: const TextStyle(color: FlowColors.soft, fontSize: 13)),
-                Wrap(spacing: 5, runSpacing: 4, children: [
-                  if (item['is_new'] == true) const _VenueTag('Новое'),
-                  if (item['pickup_available'] == true) const _VenueTag('Предзаказ'),
-                  if (item['delivery_available'] == true) const _VenueTag('Доставка'),
-                ]),
-                if (offer.isNotEmpty) ...[
-                  const SizedBox(height: 5),
-                  Text('Попробуйте впервые: $offer',
-                    style: const TextStyle(color: FlowColors.muted, fontSize: 13)),
-                ],
-                const SizedBox(height: 5),
-                Text(label, style: const TextStyle(
-                  color: FlowColors.ink2, fontSize: 13, fontWeight: FontWeight.w800)),
-              ]))),
+              Expanded(
+                  child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text((item['name'] ?? '').toString(),
+                                style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w900,
+                                    color: FlowColors.ink)),
+                            const SizedBox(height: 3),
+                            Text(
+                                [item['city'], item['address']]
+                                    .where((v) =>
+                                        v != null &&
+                                        v.toString().trim().isNotEmpty)
+                                    .join(' · '),
+                                style: const TextStyle(
+                                    color: FlowColors.soft, fontSize: 13)),
+                            Wrap(spacing: 5, runSpacing: 4, children: [
+                              if (item['is_new'] == true)
+                                const _VenueTag('Новое'),
+                              if (item['pickup_available'] == true)
+                                const _VenueTag('Предзаказ'),
+                              if (item['delivery_available'] == true)
+                                const _VenueTag('Доставка'),
+                            ]),
+                            if (offer.isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                              Text('Попробуйте впервые: $offer',
+                                  style: const TextStyle(
+                                      color: FlowColors.muted, fontSize: 13)),
+                            ],
+                            const SizedBox(height: 5),
+                            Text(label,
+                                style: const TextStyle(
+                                    color: FlowColors.ink2,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800)),
+                          ]))),
               if (onTap != null)
                 const Padding(
                   padding: EdgeInsets.only(right: 10),
-                  child: Icon(Icons.chevron_right_rounded, size: 19, color: FlowColors.ink2),
+                  child: Icon(Icons.chevron_right_rounded,
+                      size: 19, color: FlowColors.ink2),
                 ),
             ]),
           ),
@@ -27033,10 +27222,16 @@ class _VenueTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: FlowColors.bgDeep, borderRadius: BorderRadius.circular(24)),
-    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: FlowColors.ink2))),
-  );
+        decoration: BoxDecoration(
+            color: FlowColors.bgDeep, borderRadius: BorderRadius.circular(24)),
+        child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: Text(label,
+                style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: FlowColors.ink2))),
+      );
 }
 
 class FlowruVenuePreview extends StatelessWidget {
@@ -27045,35 +27240,45 @@ class FlowruVenuePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: _VenueActionRow(
-      icon: Icons.explore_outlined,
-      title: 'Найти заведение',
-      trailing: Icons.arrow_forward_rounded,
-      onTap: open,
-      transparent: true,
-    ),
-  );
+        padding: const EdgeInsets.only(top: 10),
+        child: _VenueActionRow(
+          icon: Icons.explore_outlined,
+          title: 'Найти заведение',
+          trailing: Icons.arrow_forward_rounded,
+          onTap: open,
+          transparent: true,
+        ),
+      );
 }
 
 InputDecoration _venueSearchDecoration(String hint, {VoidCallback? clear}) =>
     InputDecoration(
       hintText: hint,
       prefixIcon: const Icon(Icons.search_rounded),
-      suffixIcon: clear == null ? null : IconButton(
-        tooltip: 'Очистить поиск', onPressed: clear,
-        icon: const Icon(Icons.close_rounded),
-      ),
-      filled: true, fillColor: FlowColors.paper,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: FlowColors.line)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: FlowColors.line)),
+      suffixIcon: clear == null
+          ? null
+          : IconButton(
+              tooltip: 'Очистить поиск',
+              onPressed: clear,
+              icon: const Icon(Icons.close_rounded),
+            ),
+      filled: true,
+      fillColor: FlowColors.paper,
+      border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: FlowColors.line)),
+      enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: FlowColors.line)),
     );
 
 class _VenueActionRow extends StatelessWidget {
-  const _VenueActionRow({required this.icon, required this.title,
-    required this.trailing, required this.onTap, this.transparent = false});
+  const _VenueActionRow(
+      {required this.icon,
+      required this.title,
+      required this.trailing,
+      required this.onTap,
+      this.transparent = false});
   final IconData icon;
   final String title;
   final IconData trailing;
@@ -27082,25 +27287,36 @@ class _VenueActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: transparent ? Colors.transparent : FlowColors.paper,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18),
-      side: transparent ? BorderSide.none : const BorderSide(color: FlowColors.line)),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(children: [
-          Container(width: 36, height: 36,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(12),
-              gradient: const LinearGradient(colors: [FlowColors.bgDeep, Color(0xFFEDE6FF)])),
-            child: Icon(icon, size: 20, color: FlowColors.ink2)),
-          const SizedBox(width: 10),
-          Expanded(child: Text(title, style: const TextStyle(
-            color: FlowColors.ink, fontWeight: FontWeight.w800))),
-          Icon(trailing, size: 18, color: FlowColors.ink2),
-        ])),
-    ),
-  );
+        color: transparent ? Colors.transparent : FlowColors.paper,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: transparent
+                ? BorderSide.none
+                : const BorderSide(color: FlowColors.line)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(children: [
+                Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        gradient: const LinearGradient(
+                            colors: [FlowColors.bgDeep, Color(0xFFEDE6FF)])),
+                    child: Icon(icon, size: 20, color: FlowColors.ink2)),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Text(title,
+                        style: const TextStyle(
+                            color: FlowColors.ink,
+                            fontWeight: FontWeight.w800))),
+                Icon(trailing, size: 18, color: FlowColors.ink2),
+              ])),
+        ),
+      );
 }
 
 class _VenueCityDialog extends StatefulWidget {
@@ -27125,8 +27341,9 @@ class _VenueCityDialogState extends State<_VenueCityDialog> {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final query = _search.text.trim().toLowerCase();
-    final entries = widget.cities.entries.where((e) =>
-      e.value.toLowerCase().contains(query)).toList()
+    final entries = widget.cities.entries
+        .where((e) => e.value.toLowerCase().contains(query))
+        .toList()
       ..sort((a, b) => a.value.compareTo(b.value));
     return Dialog(
       backgroundColor: FlowColors.paper2,
@@ -27136,27 +27353,42 @@ class _VenueCityDialogState extends State<_VenueCityDialog> {
         width: 420,
         height: (media.size.height * .56).clamp(240.0, 380.0).toDouble(),
         child: Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
-            child: Row(children: [
-              const Expanded(child: Text('Выберите город', style: TextStyle(
-                fontSize: 21, fontWeight: FontWeight.w900, color: FlowColors.ink))),
-              IconButton(tooltip: 'Закрыть', onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded)),
-            ])),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(controller: _search, onChanged: (_) => setState(() {}),
-              decoration: _venueSearchDecoration('Найти город',
-                clear: query.isEmpty ? null : () => setState(_search.clear)))),
+          Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+              child: Row(children: [
+                const Expanded(
+                    child: Text('Выберите город',
+                        style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w900,
+                            color: FlowColors.ink))),
+                IconButton(
+                    tooltip: 'Закрыть',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded)),
+              ])),
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _venueSearchDecoration('Найти город',
+                      clear: query.isEmpty
+                          ? null
+                          : () => setState(_search.clear)))),
           const SizedBox(height: 8),
-          Expanded(child: ListView(
+          Expanded(
+              child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
               if (query.isEmpty) _option('', 'Все города'),
               for (final entry in entries) _option(entry.key, entry.value),
               if (query.isNotEmpty && entries.isEmpty)
-                const Padding(padding: EdgeInsets.all(16),
-                  child: Text('Город не найден', style: TextStyle(color: FlowColors.soft))),
+                const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('Город не найден',
+                        style: TextStyle(color: FlowColors.soft))),
             ],
           )),
         ]),
@@ -27168,10 +27400,13 @@ class _VenueCityDialogState extends State<_VenueCityDialog> {
     final selected = id == widget.active;
     return ListTile(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      selected: selected, selectedTileColor: FlowColors.bgDeep,
-      leading: Icon(id.isEmpty ? Icons.public_rounded : Icons.location_on_outlined),
+      selected: selected,
+      selectedTileColor: FlowColors.bgDeep,
+      leading:
+          Icon(id.isEmpty ? Icons.public_rounded : Icons.location_on_outlined),
       title: Text(label),
-      trailing: selected ? const Icon(Icons.check_circle_outline_rounded) : null,
+      trailing:
+          selected ? const Icon(Icons.check_circle_outline_rounded) : null,
       onTap: () => Navigator.of(context).pop(id),
     );
   }

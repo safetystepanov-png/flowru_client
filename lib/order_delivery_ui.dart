@@ -497,7 +497,19 @@ class _DeliveryAddressState extends State<_DeliveryAddressSheet> {
   Future<void> _confirm() async {
     if (_saving || _locating || !_inZone || _point == null) return;
     if (_address.text.trim().length < 5) {
-      setState(() => _error = 'Уточните улицу и номер дома');
+      setState(() =>
+          _error = 'Укажите улицу и номер дома. Точка на карте сохранена.');
+      await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+                  title: const Text('Укажите адрес'),
+                  content: const Text(
+                      'Введите улицу и номер дома, чтобы курьер смог найти вас.'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Понятно'))
+                  ]));
       return;
     }
     final p = _point!;
@@ -716,9 +728,7 @@ class _DeliveryAddressState extends State<_DeliveryAddressSheet> {
                                       const EdgeInsets.symmetric(vertical: 6),
                                   child: Text(_error!,
                                       style: TextStyle(
-                                          color: _inZone
-                                              ? const Color(0xFF718299)
-                                              : const Color(0xFFD74C60),
+                                          color: const Color(0xFFD74C60),
                                           fontSize: 12))),
                             if (_center == null && !_loading)
                               TextButton(

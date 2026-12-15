@@ -26,6 +26,12 @@ String paymentStateLabel(String s) => switch (s) {
       'needs_review' => 'Нужна проверка владельцем',
       _ => 'Проверяем статус',
     };
+String flowruPositionCount(int n) {
+  final a = n % 100;
+  final b = n % 10;
+  return '$n ${a >= 11 && a <= 14 ? 'позиций' : b == 1 ? 'позиция' : b >= 2 && b <= 4 ? 'позиции' : 'позиций'}';
+}
+
 String _uuid() {
   final bytes = List<int>.generate(16, (_) => Random.secure().nextInt(256));
   bytes[6] = (bytes[6] & 15) | 64;
@@ -128,24 +134,85 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
                   editable ? () => _run(() => _selectPilot('terminal')) : null),
         if (delivery && _paymentMode == 'cash' && _quote != null) ...[
           const SizedBox(height: 8),
-          const Text('С какой купюры нужна сдача?'),
-          Wrap(spacing: 8, children: [
+          Text('К оплате: ${_money((_quote!['total_kopeks'] as num) / 100)} ₽',
+              style:
+                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+          const SizedBox(height: 8),
+          const Text('С какой суммы подготовить сдачу?'),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
             for (final bill in <int?>[null, 50000, 100000, 200000, 500000])
               if (bill == null || bill >= (_quote!['total_kopeks'] as num))
-                ChoiceChip(
-                    label:
-                        Text(bill == null ? 'Без сдачи' : '${bill ~/ 100} ₽'),
-                    selected: _tendered == bill,
-                    onSelected: editable
-                        ? (_) => _run(() async {
-                              _tendered = bill;
-                              await _refreshQuote();
-                            })
-                        : null),
+                SizedBox(
+                    width: 145,
+                    child: FutureOption(
+                        title: bill == null ? 'Без сдачи' : '${bill ~/ 100} ₽',
+                        icon: Icons.payments_outlined,
+                        selected: _tendered == bill,
+                        onTap: editable
+                            ? () => _run(() async {
+                                  _tendered = bill;
+                                  await _refreshQuote();
+                                })
+                            : null)),
           ]),
-          if (_tendered != null)
-            Text(
-                'Сдача: ${_money((_tendered! - (_quote!['total_kopeks'] as num)) / 100)} ₽'),
+          const SizedBox(height: 8),
+          OutlinedButton(
+              onPressed: !editable
+                  ? null
+                  : () async {
+                      String value = '';
+                      final total = (_quote!['total_kopeks'] as num).toInt();
+                      final result = await showDialog<int>(
+                          context: context,
+                          builder: (context) =>
+                              StatefulBuilder(builder: (context, update) {
+                                final rub = int.tryParse(value);
+                                final valid = rub != null &&
+                                    rub * 100 >= total &&
+                                    rub <= 1000000;
+                                return AlertDialog(
+                                    title: const Text('Другая сумма'),
+                                    content: TextField(
+                                        keyboardType: TextInputType.number,
+                                        autofocus: true,
+                                        onChanged: (v) =>
+                                            update(() => value = v),
+                                        decoration: InputDecoration(
+                                            labelText: 'Сумма в рублях',
+                                            errorText: value.isNotEmpty &&
+                                                    !valid
+                                                ? 'Укажите сумму не меньше стоимости заказа'
+                                                : null)),
+                                    actions: [
+                                      TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(context),
+                                          child: const Text('Отмена')),
+                                      FilledButton(
+                                          onPressed: valid
+                                              ? () => Navigator.pop(
+                                                  context, rub! * 100)
+                                              : null,
+                                          child: const Text('Подтвердить'))
+                                    ]);
+                              }));
+                      if (result != null && mounted)
+                        await _run(() async {
+                          _tendered = result;
+                          await _refreshQuote();
+                        });
+                    },
+              child: const Text('Другая сумма')),
+          Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                  color: const Color(0xFFE3F8F3),
+                  borderRadius: BorderRadius.circular(16)),
+              child: Text(
+                  'Сдача: ${_money(((_tendered ?? (_quote!['total_kopeks'] as num)) - (_quote!['total_kopeks'] as num)) / 100)} ₽',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, color: Color(0xFF126354)))),
         ],
       ]);
 
@@ -1482,7 +1549,7 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
                                                 Icons.shopping_bag_outlined,
                                                 color: futureInk),
                                             title: Text(
-                                                'Заказ · ${items.length} поз.',
+                                                'Заказ · ${flowruPositionCount(items.length)}',
                                                 style: const TextStyle(
                                                     color: futureInk,
                                                     fontSize: 14,
