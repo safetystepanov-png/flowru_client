@@ -2,7 +2,7 @@ name: flowru_client
 description: Flowru client loyalty app
 publish_to: "none"
 
-version: 1.5.10+139
+version: 1.5.11+140
 environment:
   sdk: ">=3.3.0 <4.0.0"
 

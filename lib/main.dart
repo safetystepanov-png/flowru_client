@@ -8485,7 +8485,7 @@ class _EstablishmentFullScreenState extends State<EstablishmentFullScreen> {
   Widget _preorderQuickCard() => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _guestServiceCard('order'),
+          FlowruOrderAvailabilityRefresh(builder: () => _guestServiceCard('order')),
           _guestServiceCard('appointment')
         ],
       );
@@ -8501,7 +8501,7 @@ class _EstablishmentFullScreenState extends State<EstablishmentFullScreen> {
     return FutureBuilder<Map<String, dynamic>>(
       future: widget.api.preorderSettings(token, id),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
           return const SizedBox.shrink();
         }
 
@@ -8517,6 +8517,16 @@ class _EstablishmentFullScreenState extends State<EstablishmentFullScreen> {
                     originalFeature == 'both')));
         final allowed = boolValue(settings['allowed']);
 
+        final availability = settings['order_availability'];
+        if (guestFeature == 'order' && availability is Map &&
+            (availability['pickup_open'] != true && availability['delivery_open'] != true)) {
+          return FlowruOrderAvailabilityCard(
+            availability: Map<String, dynamic>.from(availability),
+            onOpen: settings['access_mode'] == 'loyal_only' &&
+                toInt(settings['client_visits']) < toInt(settings['min_visits'])
+              ? null : () => _openPreorderScreen(guestFeature: 'order'),
+          );
+        }
         if (!enabled || !allowed) {
           return const SizedBox.shrink();
         }
@@ -17871,7 +17881,10 @@ class ClientPreorderScreen extends StatefulWidget {
 class _ClientPreorderScreenState extends State<ClientPreorderScreen>
     with TickerProviderStateMixin {
   bool _testOnlineAvailable = false, _hasOnlineOrders = false;
-  bool _deliveryAvailable = false, _pickupAvailable = true;
+  bool _deliveryAvailable = false, _pickupAvailable = false;
+  Map<String, dynamic> _availabilityV16 = {};
+  DateTime? _lastAvailabilityV16;
+  bool get _ordersCanBePlacedV16 => _pickupAvailable || _deliveryAvailable;
   String _fulfillment = 'pickup';
   bool _fulfillmentInitialized = false;
   Map<String, dynamic>? _deliveryAddress;
@@ -17884,12 +17897,14 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          FlowruReceiveSwitch(
+          if (!_ordersCanBePlacedV16 || (_availabilityV16['pickup_status'] == 'closed' || _availabilityV16['pickup_status'] == 'paused' || _availabilityV16['delivery_status'] == 'closed' || _availabilityV16['delivery_status'] == 'paused'))
+            FlowruOrderAvailabilityCard(availability: _availabilityV16),
+          if (_ordersCanBePlacedV16) FlowruReceiveSwitch(
               pickup: _pickupAvailable,
               delivery: _deliveryAvailable,
               value: _fulfillment,
               onChanged: (value) => setState(() => _fulfillment = value)),
-          if (_fulfillment == 'delivery')
+          if (_fulfillment == 'delivery' && _deliveryAvailable)
             FlowruAddressAction(
                 address: _deliveryAddress?['address']?.toString(),
                 onTap: () async {
@@ -17912,7 +17927,9 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
           widget.token);
       _testOnlineAvailable = d['online_available'] == true;
       _deliveryAvailable = d['delivery_available'] == true;
-      _pickupAvailable = d['pickup_enabled'] != false;
+      _pickupAvailable = d['pickup_available'] == true;
+      _availabilityV16 = Map<String, dynamic>.from(d);
+      _lastAvailabilityV16 = DateTime.now();
       if (!_fulfillmentInitialized) {
         _fulfillment = widget.initialFulfillment;
         _fulfillmentInitialized = true;
@@ -17924,8 +17941,13 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
       _hasOnlineOrders = d['has_orders'] == true;
       _paymentScope = (d['scope'] ?? '').toString();
     } catch (_) {
-      _testOnlineAvailable = false;
-      _deliveryAvailable = false;
+      // Preserve the last successful state during a short connection failure.
+      if (_lastAvailabilityV16 == null || DateTime.now().difference(_lastAvailabilityV16!).inSeconds > 45) {
+        _testOnlineAvailable = false;
+        _pickupAvailable = false;
+        _deliveryAvailable = false;
+        _availabilityV16 = {'unknown':true,'pickup_message':'Не удалось обновить доступность','delivery_message':'Проверяем подключение'};
+      }
     }
   }
 
@@ -19546,10 +19568,14 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
   }
 
   Future<void> _pollPreorderStatus() async {
-    if (!mounted || _preorderStatusPollBusy) return;
+    if (!mounted || _preorderStatusPollBusy || _loading || _sending || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || ModalRoute.of(context)?.isCurrent != true) return;
     if (_featureType == 'appointment') return;
     _preorderStatusPollBusy = true;
     try {
+      if (_lastAvailabilityV16 == null || DateTime.now().difference(_lastAvailabilityV16!).inSeconds >= 15) {
+        await _loadPaymentCapabilities();
+        if (mounted) setState(() {});
+      }
       final active = await widget.api.preorderActive(
         widget.token,
         widget.establishmentId,
@@ -19584,7 +19610,7 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
       final key = selectedFeature == 'appointment'
           ? 'appointments_enabled'
           : 'preorder_enabled';
-      if (settings.containsKey(key) && !boolValue(settings[key])) {
+      if (selectedFeature == 'appointment' && settings.containsKey(key) && !boolValue(settings[key])) {
         throw StateError('Раздел выключен');
       }
       settings['feature_type'] = selectedFeature;
@@ -19982,6 +20008,10 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
       return;
     }
 
+    if (!_ordersCanBePlacedV16 || (_fulfillment == 'pickup' ? !_pickupAvailable : !_deliveryAvailable)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text((_availabilityV16[_fulfillment + '_message'] ?? 'Сейчас этот способ получения недоступен').toString())));
+      return;
+    }
     final text = _orderController.text.trim();
 
     if (text.length < 2) {
@@ -20590,7 +20620,7 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _allowed ? 'Заказ онлайн' : 'Предзаказ недоступен',
+                          _ordersCanBePlacedV16 ? 'Заказ онлайн' : 'Меню заведения',
                           style: const TextStyle(
                             color: _v6Ink,
                             fontSize: 18,
@@ -20603,9 +20633,9 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Время выберите сами',
-                          style: TextStyle(
+                        Text(
+                          _ordersCanBePlacedV16 ? 'Время выберите сами' : 'Приём заказов по расписанию',
+                          style: const TextStyle(
                             color: _v6Ink2,
                             fontSize: 12.3,
                             height: 1.05,
@@ -25796,7 +25826,7 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
               const SizedBox(height: 8),
               _fulfillmentChoices(),
               _catalogMenu(),
-              if (_catalogCart.isNotEmpty && _fulfillment == 'pickup') ...[
+              if (_ordersCanBePlacedV16 && _catalogCart.isNotEmpty && _fulfillment == 'pickup') ...[
                 const SizedBox(height: 28),
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 20),
@@ -26472,7 +26502,7 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
   }
 
   Widget _bottomCta() {
-    if (_loading || !_allowed) return const SizedBox.shrink();
+    if (_loading || (_isAppointment ? !_allowed : !_ordersCanBePlacedV16)) return const SizedBox.shrink();
 
     return SafeArea(
       top: false,
@@ -26726,7 +26756,9 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
                               padding: EdgeInsets.only(
                                 bottom: _catalogCart.isEmpty ? 32 : 145,
                               ),
-                              child: !_allowed
+                              child: (!_allowed && (_isAppointment ||
+                                  (_settings['access_mode'] == 'loyal_only' &&
+                                   toInt(_settings['client_visits']) < toInt(_settings['min_visits']))))
                                   ? Padding(
                                       padding: const EdgeInsets.all(20),
                                       child: _locked(message),
@@ -26757,7 +26789,7 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
                                               label: const Text('Мои заказы'),
                                             ),
                                           ),
-                                        if (!_isAppointment &&
+                                        if (!_isAppointment && _ordersCanBePlacedV16 &&
                                             _catalogCart.isNotEmpty) ...[
                                           const SizedBox(height: 20),
                                           Padding(
@@ -26814,7 +26846,7 @@ class _ClientPreorderScreenState extends State<ClientPreorderScreen>
             ),
           ),
           if (!_loading &&
-              _allowed &&
+              _ordersCanBePlacedV16 &&
               !_isAppointment &&
               _catalogCart.isNotEmpty)
             Positioned(

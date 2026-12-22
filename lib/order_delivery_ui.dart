@@ -11,6 +11,86 @@ const _paper = Color(0xFFF6FBFF),
     _accent = Color(0xFF7A4CFF),
     _text = Color(0xFF0A2B47);
 
+/// Periodically refresh only the order entry card, not the entire venue page.
+class FlowruOrderAvailabilityRefresh extends StatefulWidget {
+  final Widget Function() builder;
+  const FlowruOrderAvailabilityRefresh({super.key, required this.builder});
+  @override
+  State<FlowruOrderAvailabilityRefresh> createState() => _FlowruOrderAvailabilityRefreshState();
+}
+class _FlowruOrderAvailabilityRefreshState extends State<FlowruOrderAvailabilityRefresh> with WidgetsBindingObserver {
+  Timer? _timer;
+  void _refresh() {
+    if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed && ModalRoute.of(context)?.isCurrent == true) setState(() {});
+  }
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => _refresh());
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) => widget.builder();
+}
+
+/// V16: a compact availability card, using the existing order palette.
+class FlowruOrderAvailabilityCard extends StatelessWidget {
+  final Map<String, dynamic> availability;
+  final VoidCallback? onOpen;
+  const FlowruOrderAvailabilityCard({super.key, required this.availability, this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final active = availability['pickup_open'] == true || availability['delivery_open'] == true;
+    final unknown = availability.isEmpty || availability['unknown'] == true;
+    Widget status(String mode, String title, IconData icon) {
+      final open = availability[mode + '_open'] == true;
+      final message = (availability[mode + '_message'] ?? 'Сейчас недоступно').toString();
+      final color = open ? const Color(0xFF16856A) : const Color(0xFF916A36);
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(width: 38, height: 38, decoration: BoxDecoration(color: color.withOpacity(.10), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: color, size: 20)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(color: _text, fontSize: 14, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 3),
+            Text(message, style: TextStyle(color: color, fontSize: 13, height: 1.3)),
+          ])),
+        ]),
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFFE2E9F1)), boxShadow: [BoxShadow(color: _text.withOpacity(.05), blurRadius: 16, offset: const Offset(0, 6))]),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(active ? Icons.schedule_rounded : Icons.access_time_filled_rounded, color: _accent),
+          const SizedBox(width: 9),
+          Expanded(child: Text(unknown ? 'Проверяем доступность заказов' : active ? 'Время приёма заказов' : 'Сейчас заказы не принимаем', style: const TextStyle(color: _text, fontSize: 17, fontWeight: FontWeight.w800))),
+        ]),
+        status('pickup', 'Самовывоз', Icons.shopping_bag_outlined),
+        status('delivery', 'Доставка', Icons.delivery_dining_outlined),
+        if (onOpen != null) ...[
+          const SizedBox(height: 12),
+          TextButton.icon(onPressed: onOpen, icon: const Icon(Icons.restaurant_menu_rounded), label: const Text('Меню и мои заказы')),
+        ],
+      ]),
+    );
+  }
+}
+
 class DeliveryPlacesScreen extends StatefulWidget {
   final OrderPaymentRequest request;
   final Future<void> Function(Map<String, dynamic>) onSelect;

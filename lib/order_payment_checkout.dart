@@ -3,6 +3,8 @@ import 'checkout_recovery.dart';
 import 'flowru_future_ui.dart';
 import 'flowru_order_design.dart';
 import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -64,12 +66,14 @@ class OrderPaymentScreen extends StatefulWidget {
   State<OrderPaymentScreen> createState() => _OrderPaymentScreenState();
 }
 
-class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
+class _OrderPaymentScreenState extends State<OrderPaymentScreen> with WidgetsBindingObserver {
   static const _storage = FlutterSecureStorage(
       iOptions: IOSOptions(
           accessibility: KeychainAccessibility.first_unlock_this_device),
       aOptions: AndroidOptions(encryptedSharedPreferences: true));
   Timer? _timer;
+  StreamSubscription<RemoteMessage>? _orderPushV16;
+  bool _silentSyncV16 = false;
   final _receiptEmail = TextEditingController();
   bool _busy = false, _paymentOpened = false;
   String? _error;
@@ -190,15 +194,45 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
         ? null
         : Map<String, dynamic>.from(widget.checkout!);
     _paymentMode = widget.onlineAvailable ? 'online' : 'cash';
+    WidgetsBinding.instance.addObserver(this);
     _run(_initial);
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!_busy && _error == null && (_intent != null || _order != null))
-        _run(_sync);
-    });
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _backgroundSyncV16());
+    if (Firebase.apps.isNotEmpty) {
+      _orderPushV16 = FirebaseMessaging.onMessage.listen((msg) {
+        final type = (msg.data['type'] ?? '').toString();
+        if ((type.startsWith('preorder_') || type.startsWith('client_preorder_') || type.contains('delivery')) &&
+            '${msg.data['establishment_id']}' == '${widget.establishmentId}') _backgroundSyncV16();
+      });
+    }
+  }
+
+  Future<void> _backgroundSyncV16() async {
+    if (!mounted || _busy || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        (_checkout != null && _intent == null && _order == null)) return;
+    _busy = true;
+    _silentSyncV16 = true;
+    try {
+      await _sync();
+      if (mounted && (_intent != null || _order != null || _checkout == null)) _error = null;
+    } catch (_) {
+      // Keep the last known order state, retry on the next tick.
+    } finally {
+      _busy = false;
+      _silentSyncV16 = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _backgroundSyncV16();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _orderPushV16?.cancel();
     _timer?.cancel();
     _receiptEmail.dispose();
     super.dispose();
@@ -1166,7 +1200,7 @@ class _OrderPaymentScreenState extends State<OrderPaymentScreen> {
                                     icon: const Icon(Icons.refresh_rounded,
                                         color: futureAqua)),
                               ])),
-                          if (_busy)
+                          if (_busy && !_silentSyncV16)
                             const LinearProgressIndicator(
                                 minHeight: 2, color: futureAqua),
                           Expanded(
